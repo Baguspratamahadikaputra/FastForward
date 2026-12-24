@@ -231,7 +231,7 @@ const CAPTCHA_SELECTORS = [
 ];
 
 const CAPTCHA_TEXT_RE =
-  /\b(verify you are human|verify you're human|i am not a robot|i'm not a robot|checking your browser|prove you(?:'re| are) human|complete the security check|bot verification|human verification|security verification|cloudflare)\b/i;
+  /\b(verify you are human|verify you're human|i am not a robot|i'm not a robot|checking your browser|prove you(?:'re| are) human|complete the security check|bot verification|human verification|security verification)\b/i;
 
 const SAFELINK_TEXT_PATTERNS = [
   /\bstep\s*\d+\s*(?:of|\/)\s*\d+\b/i,
@@ -254,17 +254,17 @@ const BUTTON_RULES = [
   {
     priority: 1,
     kind: 'final',
-    re: /^(?:get\s+link|go\s+to\s+link|open\s+link|go\s+to\s+destination|skip\s+ad|skip\s+ads|skip\s+this\s+ad|unlock\s+link|visit\s+link|view\s+link|take\s+me\s+there|proceed\s+to\s+link|click\s+here\s+to\s+get\s+link|continue\s+to\s+link|continue\s+to\s+destination)$/i,
+    re: /^(?:get\s+(?:your\s+)?link|go\s+to\s+(?:your\s+)?link|open\s+(?:your\s+)?link|go\s+to\s+destination|skip\s+ad|skip\s+ads|skip\s+this\s+ad|unlock\s+(?:your\s+)?link|visit\s+link|view\s+link|show\s+link|reveal\s+link|take\s+me\s+there|proceed\s+to\s+link|click\s+(?:here\s+)?to\s+get\s+(?:your\s+)?link|continue\s+to\s+(?:your\s+)?link|continue\s+to\s+destination|go\s+to\s+final\s+link)$/i,
   },
   {
     priority: 2,
     kind: 'continue',
-    re: /^(?:continue|click\s+here\s+to\s+continue|click\s+to\s+continue|next\s+step|next|proceed|generate\s+link|generate|open\s*[-–]\s*continue|tap\s+to\s+continue|i(?:'m| am)\s+ready|go\s+next|continue\s*\(\d+\/\d+\)|next\s*\(\d+\/\d+\))$/i,
+    re: /^(?:continue|click\s+(?:here\s+)?to\s+continue|tap\s+(?:here\s+)?to\s+continue|next\s+step|go\s+to\s+next\s+step|continue\s+to\s+next\s+step|next|proceed|generate\s+(?:your\s+)?link|click\s+(?:here\s+)?to\s+generate(?:\s+link)?|tap\s+(?:here\s+)?to\s+generate(?:\s+link)?|generate|open\s*[-–]\s*continue|i(?:'m| am)\s+ready|go\s+next|final\s+step|continue\s*\(\d+\/\d+\)|next\s*\(\d+\/\d+\)|continue\s*\d+\/\d+|next\s*\d+\/\d+)$/i,
   },
   {
     priority: 3,
     kind: 'verify',
-    re: /^(?:click\s+(?:here\s+)?to\s+verify|tap\s+(?:here\s+)?to\s+verify|dual\s+tap\s+to\s+verify|click\s+to\s+start|click\s+here\s+to\s+start|start\s+verification|verify\s+(?:step|link|now)|verify|step\s*\d+)$/i,
+    re: /^(?:click\s+(?:here\s+)?to\s+verify|tap\s+(?:here\s+)?to\s+verify|dual\s+tap\s+to\s+verify|click\s+(?:here\s+)?to\s+start|start\s+verification|verify\s+(?:step|link|now)|verify|step\s*\d+)$/i,
   },
 ];
 
@@ -598,14 +598,19 @@ function getButtonLabel(el) {
     el.tagName === 'INPUT'
       ? el.value || (el.getAttribute && el.getAttribute('value')) || ''
       : el.innerText || el.textContent || '';
-  return raw.replace(/\s+/g, ' ').replace(/[»›→>]+$/g, '').trim();
+  return raw
+    .replace(/\s+/g, ' ')
+    .replace(/^[«‹←>•·\s]+/g, '')
+    .replace(/[»›→>•·.!…\s]+$/g, '')
+    .trim();
 }
 
 export function matchSafelinkButtonLabel(label) {
   if (!label || label.length > 60) return null;
   const cleaned = label
     .replace(/\s+/g, ' ')
-    .replace(/[»›→>]+$/g, '')
+    .replace(/^[«‹←>•·\s]+/g, '')
+    .replace(/[»›→>•·.!…\s]+$/g, '')
     .trim();
   if (!cleaned || BUTTON_DENY_RE.test(cleaned)) return null;
 
@@ -690,6 +695,7 @@ export function detectSafelinkSignals(doc) {
 
 function isElementVisibleAndEnabled(el, win) {
   if (!el || el.disabled) return false;
+  if (el.hasAttribute && el.hasAttribute('hidden')) return false;
   if (el.getAttribute && el.getAttribute('aria-disabled') === 'true') {
     return false;
   }
@@ -714,7 +720,43 @@ function isElementVisibleAndEnabled(el, win) {
   return true;
 }
 
-export function findBestSafelinkButton(doc, win, clickedSet = null) {
+function getElementHref(el) {
+  if (!el || !el.getAttribute) return '';
+  return (el.getAttribute('href') || '').trim();
+}
+
+function canReclickElement(el, match, clickedState, now, sameLabelCooldownMs) {
+  if (!clickedState) return true;
+  const prev =
+    typeof clickedState.get === 'function'
+      ? clickedState.get(el)
+      : clickedState.has && clickedState.has(el)
+      ? { label: match.label.toLowerCase(), clickedAt: now, href: getElementHref(el), wasReset: false }
+      : null;
+
+  if (!prev) return true;
+
+  // Always allow re-clicking the same DOM element when its step label or href changes
+  // (common in Continue -> Generate Link -> Continue -> Get Link single-page flows).
+  const currentLabel = match.label.toLowerCase();
+  const currentHref = getElementHref(el);
+  if (prev.label !== currentLabel) return true;
+  if (currentHref && currentHref !== prev.href) return true;
+  if (prev.wasReset) return true;
+
+  // If the same label reappears on the same element after the cooldown window,
+  // allow advancing it again (e.g., repeated "Continue" walls on one page).
+  if (now - prev.clickedAt >= sameLabelCooldownMs) return true;
+
+  return false;
+}
+
+export function findBestSafelinkButton(
+  doc,
+  win,
+  clickedState = null,
+  { now = Date.now(), sameLabelCooldownMs = 4500 } = {}
+) {
   if (!doc || !doc.querySelectorAll) return null;
 
   const controls = doc.querySelectorAll(
@@ -723,8 +765,6 @@ export function findBestSafelinkButton(doc, win, clickedSet = null) {
   let best = null;
 
   for (const el of controls) {
-    if (clickedSet && clickedSet.has(el)) continue;
-
     // Skip links pointing to obvious external ad networks
     if (el.tagName === 'A') {
       const href = el.getAttribute && el.getAttribute('href');
@@ -739,7 +779,23 @@ export function findBestSafelinkButton(doc, win, clickedSet = null) {
 
     const match = matchSafelinkButtonLabel(getButtonLabel(el));
     if (!match) continue;
-    if (!isElementVisibleAndEnabled(el, win)) continue;
+    const enabled = isElementVisibleAndEnabled(el, win);
+
+    // If a previously clicked element gets hidden/disabled, mark it as reset so
+    // it can be clicked immediately the moment it re-appears for the next step.
+    if (!enabled) {
+      if (clickedState && typeof clickedState.get === 'function') {
+        const prev = clickedState.get(el);
+        if (prev) prev.wasReset = true;
+      }
+      continue;
+    }
+
+    if (
+      !canReclickElement(el, match, clickedState, now, sameLabelCooldownMs)
+    ) {
+      continue;
+    }
 
     if (!best || match.priority < best.priority) {
       best = { el, ...match };
@@ -880,14 +936,17 @@ export function runGenericBypass(config = {}) {
 
   let observer = null;
   let pollTimer = null;
+  let cooldownTimer = null;
   let adLinkFlyAttempted = false;
+  let confirmedSafelink = false;
   let pausedForCaptcha = false;
   let scrollTriggered = false;
   let clickCount = 0;
   let lastClickAt = 0;
-  const maxClicks = 15;
-  const clickCooldownMs = 1400;
-  const clickedElements = new WeakSet();
+  const maxClicks = 25;
+  const clickCooldownMs = 1000;
+  const sameLabelCooldownMs = 4500;
+  const clickedElements = new WeakMap();
 
   const stop = () => {
     if (observer) {
@@ -898,6 +957,18 @@ export function runGenericBypass(config = {}) {
       clearInterval(pollTimer);
       pollTimer = null;
     }
+    if (cooldownTimer) {
+      clearTimeout(cooldownTimer);
+      cooldownTimer = null;
+    }
+  };
+
+  const scheduleReevaluate = (delayMs) => {
+    if (cooldownTimer || navigated) return;
+    cooldownTimer = setTimeout(() => {
+      cooldownTimer = null;
+      evaluate();
+    }, Math.max(50, delayMs));
   };
 
   const evaluate = async () => {
@@ -925,9 +996,14 @@ export function runGenericBypass(config = {}) {
       return;
     }
 
-    // Detect whether this page is actually a safelink / multi-step shortener
+    // Detect whether this page is actually a safelink / multi-step shortener.
+    // Once confirmed on this page load, keep tracking even if later steps hide
+    // the timer element and only show "Generate Link" / "Continue".
     const detection = detectSafelinkSignals(document);
-    if (!detection.isSafelink) return;
+    if (detection.isSafelink) {
+      confirmedSafelink = true;
+    }
+    if (!confirmedSafelink) return;
 
     // Strategy 4: Generic query params ONLY on detected safelink pages
     const genericQuery = extractFromQueryParams(currentHref, {
@@ -980,14 +1056,26 @@ export function runGenericBypass(config = {}) {
       }
     }
 
-    // Strategy 7: Auto-advance multi-step buttons (Click to verify -> Continue -> Get Link)
+    // Strategy 7: Auto-advance multi-step buttons (Click to verify -> Continue -> Generate Link -> Get Link)
     const now = Date.now();
-    if (now - lastClickAt < clickCooldownMs) return;
+    const sinceLastClick = now - lastClickAt;
+    if (lastClickAt > 0 && sinceLastClick < clickCooldownMs) {
+      scheduleReevaluate(clickCooldownMs - sinceLastClick + 50);
+      return;
+    }
 
-    const best = findBestSafelinkButton(document, window, clickedElements);
+    const best = findBestSafelinkButton(document, window, clickedElements, {
+      now,
+      sameLabelCooldownMs,
+    });
     if (!best) return;
 
-    clickedElements.add(best.el);
+    clickedElements.set(best.el, {
+      label: best.label.toLowerCase(),
+      href: getElementHref(best.el),
+      clickedAt: now,
+      wasReset: false,
+    });
     lastClickAt = now;
     clickCount += 1;
 
@@ -1018,14 +1106,22 @@ export function runGenericBypass(config = {}) {
       observer.observe(document.documentElement, {
         childList: true,
         subtree: true,
+        characterData: true,
         attributes: true,
-        attributeFilter: ['disabled', 'class', 'style', 'href', 'aria-disabled'],
+        attributeFilter: [
+          'disabled',
+          'class',
+          'style',
+          'href',
+          'aria-disabled',
+          'hidden',
+        ],
       });
     }
 
-    pollTimer = setInterval(evaluate, 600);
-    // Stop polling automatically after 3 minutes so idle tabs stay completely zero-overhead
-    setTimeout(stop, 180000);
+    pollTimer = setInterval(evaluate, 500);
+    // Stop polling automatically after 5 minutes so idle tabs stay completely zero-overhead
+    setTimeout(stop, 300000);
   };
 
   if (['interactive', 'complete'].includes(document.readyState)) {

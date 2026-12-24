@@ -270,3 +270,72 @@ test('matchSafelinkButtonLabel and findBestSafelinkButton rank steps and block u
   const next = findBestSafelinkButton(doc, win, clicked);
   assert.equal(next.el, verifyBtn);
 });
+
+test('findBestSafelinkButton re-clicks reused DOM elements across multi-step walls', () => {
+  const sharedBtn = makeMockElement({ tagName: 'BUTTON', text: 'Continue' });
+  const doc = makeMockDoc({
+    queryAllMap: {
+      'button, a, input[type="submit"], input[type="button"], [role="button"]': [
+        sharedBtn,
+      ],
+    },
+  });
+  const win = {
+    getComputedStyle: () => ({
+      display: 'block',
+      visibility: 'visible',
+      opacity: '1',
+    }),
+  };
+  const state = new WeakMap();
+
+  // Step 1: Continue
+  let picked = findBestSafelinkButton(doc, win, state, { now: 1000 });
+  assert.equal(picked.label, 'Continue');
+  state.set(sharedBtn, { label: 'continue', href: '', clickedAt: 1000, wasReset: false });
+
+  // Same label within cooldown is skipped
+  assert.equal(findBestSafelinkButton(doc, win, state, { now: 2000 }), null);
+
+  // Step 2: Same DOM node switches label to "Generate Link" -> clicked immediately
+  sharedBtn.textContent = 'Generate Link';
+  sharedBtn.innerText = 'Generate Link';
+  picked = findBestSafelinkButton(doc, win, state, { now: 2100 });
+  assert.equal(picked.label, 'Generate Link');
+  state.set(sharedBtn, { label: 'generate link', href: '', clickedAt: 2100, wasReset: false });
+
+  // Step 3: Same DOM node switches back to "Continue" -> clicked immediately
+  sharedBtn.textContent = 'Continue';
+  sharedBtn.innerText = 'Continue';
+  picked = findBestSafelinkButton(doc, win, state, { now: 3200 });
+  assert.equal(picked.label, 'Continue');
+  state.set(sharedBtn, { label: 'continue', href: '', clickedAt: 3200, wasReset: false });
+
+  // Step 4: Same label gets disabled then re-enabled -> marked reset and clicked immediately
+  sharedBtn.disabled = true;
+  assert.equal(findBestSafelinkButton(doc, win, state, { now: 3500 }), null);
+  sharedBtn.disabled = false;
+  picked = findBestSafelinkButton(doc, win, state, { now: 3600 });
+  assert.equal(picked.label, 'Continue');
+  state.set(sharedBtn, { label: 'continue', href: '', clickedAt: 3600, wasReset: false });
+
+  // Step 5: Same label without reset re-triggers after sameLabelCooldownMs
+  assert.equal(findBestSafelinkButton(doc, win, state, { now: 5000 }), null);
+  picked = findBestSafelinkButton(doc, win, state, { now: 8500 });
+  assert.equal(picked.label, 'Continue');
+});
+
+test('hasCaptchaOrBotCheck does not false-positive on plain Cloudflare footer text', () => {
+  const footerDoc = makeMockDoc({
+    bodyText: 'Step 3 of 3. Generate Link. Powered by Cloudflare CDN.',
+  });
+  assert.equal(hasCaptchaOrBotCheck(footerDoc), false);
+});
+
+test('matchSafelinkButtonLabel recognizes extended generate/continue/final labels', () => {
+  assert.equal(matchSafelinkButtonLabel('Click here to generate link')?.kind, 'continue');
+  assert.equal(matchSafelinkButtonLabel('Generate Link...')?.kind, 'continue');
+  assert.equal(matchSafelinkButtonLabel('Continue 3/3')?.kind, 'continue');
+  assert.equal(matchSafelinkButtonLabel('Get Your Link →')?.kind, 'final');
+  assert.equal(matchSafelinkButtonLabel('Final Step')?.kind, 'continue');
+});
