@@ -1,6 +1,9 @@
 const bypasses = [/- bypasses -/];
 const script_src = new URL(document.currentScript.src);
 const ext_base_URL = script_src.searchParams.get('ext_base_URL');
+const generic_bypass = script_src.searchParams.get('generic_bypass') !== '0';
+const auto_advance = script_src.searchParams.get('auto_advance') !== '0';
+const status_badge = script_src.searchParams.get('status_badge') !== '0';
 
 function matchingBypass(bypasses) {
   for (const [key] of Object.entries(bypasses)) {
@@ -16,8 +19,9 @@ function matchingBypass(bypasses) {
   return null;
 }
 
-if (matchingBypass(bypasses)) {
-  const bypass_url = bypasses[matchingBypass(bypasses)];
+const matchedKey = matchingBypass(bypasses);
+if (matchedKey) {
+  const bypass_url = bypasses[matchedKey];
 
   import(ext_base_URL.concat(bypass_url)).then(({ default: bypass }) => {
     import(ext_base_URL.concat('helpers/dom.js')).then(
@@ -48,4 +52,19 @@ if (matchingBypass(bypasses)) {
       }
     );
   });
+} else if (generic_bypass) {
+  import(ext_base_URL.concat('helpers/generic_bypass.js')).then(
+    ({ default: runGenericBypass }) => {
+      import(ext_base_URL.concat('helpers/dom.js')).then(
+        ({ default: helpers }) => {
+          runGenericBypass({
+            extBaseUrl: ext_base_URL,
+            autoAdvance: auto_advance,
+            showBadge: status_badge,
+            helpers,
+          });
+        }
+      );
+    }
+  );
 }

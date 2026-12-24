@@ -31,11 +31,19 @@ async function injectScript() {
     console.log('FastForward: Site whitelisted');
     return;
   }
+  const genericBypass = !options || options.optionGenericBypass !== false;
+  const autoAdvance = !options || options.optionAutoAdvanceSteps !== false;
+  const statusBadge = !options || options.optionShowStatusBadge !== false;
   let script = document.createElement('script');
   script.src =
     brws.runtime.getURL('injection_script.js') +
     '?' +
-    new URLSearchParams({ ext_base_URL: getExtBaseURL() }); //pass base url to injection script https://stackoverflow.com/a/9517879
+    new URLSearchParams({
+      ext_base_URL: getExtBaseURL(),
+      generic_bypass: genericBypass ? '1' : '0',
+      auto_advance: autoAdvance ? '1' : '0',
+      status_badge: statusBadge ? '1' : '0',
+    }); //pass base url & flags to injection script https://stackoverflow.com/a/9517879
   script.onload = function () {
     script.remove();
   };

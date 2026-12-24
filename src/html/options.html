@@ -93,6 +93,33 @@
           </div>
         </section>
         <section>
+          <h2>Smart Generic Bypass</h2>
+          <div class="option">
+            <label class="ffInput">
+              <input type="checkbox" id="optionGenericBypass">
+              <span class="checkmark"></span>
+            </label>
+            <span for="option-generic-bypass">Enable smart generic bypass</span>
+            <p>Automatically detects and bypasses unlisted shorteners using meta-refresh, WP Safelink / Base64 hidden inputs, query parameters, direct link attributes, and AdLinkFly forms.</p>
+          </div>
+          <div class="indentedOption">
+            <label class="ffInput">
+              <input type="checkbox" id="optionAutoAdvanceSteps">
+              <span class="checkmark"></span>
+            </label>
+            <span for="option-auto-advance-steps">Auto-advance multi-step safelinks</span>
+            <p>Automatically clicks "Click to verify", "Continue", "Next", and "Get Link" buttons on detected safelink pages. Always pauses if a CAPTCHA or human check is present.</p>
+          </div>
+          <div class="indentedOption">
+            <label class="ffInput">
+              <input type="checkbox" id="optionShowStatusBadge">
+              <span class="checkmark"></span>
+            </label>
+            <span for="option-show-status-badge">Show status toast</span>
+            <p>Displays a brief corner notification showing what FastForward detected, each step taken, or when it paused for a CAPTCHA.</p>
+          </div>
+        </section>
+        <section>
           <h2 data-message="optionsWhitelist"></h2>
           <p data-message="optionsWhitelistDescription"></p>
           <textarea id="whitelist" class="ffInput" spellcheck="false"></textarea>

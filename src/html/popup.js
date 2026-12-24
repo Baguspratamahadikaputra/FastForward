@@ -1,16 +1,20 @@
 /*global brws*/
 let defaultOptions = {
-  navigationDelayToggle: true,
-  navigationDelay: 10,
+  navigationDelayToggle: false,
+  navigationDelay: 2,
   optionTrackerBypass: false,
-  optionInstantNavigationTrackers: false,
+  optionInstantNavigationTrackers: true,
   optionBlockIpLoggers: true,
   optionCrowdBypass: false,
   optionCrowdOpenDelayToggle: false,
-  optionCrowdOpenDelay: 5,
+  optionCrowdOpenDelay: 3,
   optionCrowdCloseDelayToggle: false,
   optionCrowdCloseDelay: 15,
-  whitelist: '',
+  optionGenericBypass: true,
+  optionAutoAdvanceSteps: true,
+  optionShowStatusBadge: true,
+  displayContributeBanner: false,
+  whitelist: 'example.com\n*.example.com',
 };
 
 async function saveOptions(options) {

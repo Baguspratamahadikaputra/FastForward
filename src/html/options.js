@@ -1,16 +1,19 @@
 /*global brws*/
 let defaultOptions = {
-  navigationDelayToggle: true,
-  navigationDelay: 3,
+  navigationDelayToggle: false,
+  navigationDelay: 2,
   optionTrackerBypass: false,
-  optionInstantNavigationTrackers: false,
+  optionInstantNavigationTrackers: true,
   optionBlockIpLoggers: true,
   optionCrowdBypass: false,
   optionCrowdOpenDelayToggle: false,
   optionCrowdOpenDelay: 3,
   optionCrowdCloseDelayToggle: false,
   optionCrowdCloseDelay: 15,
-  displayContributeBanner: true,
+  optionGenericBypass: true,
+  optionAutoAdvanceSteps: true,
+  optionShowStatusBadge: true,
+  displayContributeBanner: false,
   whitelist: 'example.com\n*.example.com',
 };
 
@@ -123,6 +126,7 @@ async function repopulateOptions() {
   for (let key in options) {
     if(key == "displayContributeBanner") continue;
     let element = document.querySelector('#' + key);
+    if (!element) continue;
     if (element.type === 'checkbox') {
       element.checked = options[key];
     } else if (element.type === 'number') {
@@ -140,6 +144,7 @@ async function refreshOptions() {
   for (let key in options) {
     if(key == "displayContributeBanner") continue;
     let element = document.querySelector('#' + key);
+    if (!element) continue;
     if (element.type === 'checkbox') {
       element.checked = options[key];
     }

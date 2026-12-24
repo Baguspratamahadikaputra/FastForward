@@ -39,13 +39,36 @@ function clearCrowdIgnoredURLs() {
   brws.storage.local.set({ crowd_ignore: '{}' });
 }
 
+const DEFAULT_OPTIONS = {
+  navigationDelayToggle: false,
+  navigationDelay: 2,
+  optionTrackerBypass: false,
+  optionInstantNavigationTrackers: true,
+  optionBlockIpLoggers: true,
+  optionCrowdBypass: false,
+  optionCrowdOpenDelayToggle: false,
+  optionCrowdOpenDelay: 3,
+  optionCrowdCloseDelayToggle: false,
+  optionCrowdCloseDelay: 15,
+  optionGenericBypass: true,
+  optionAutoAdvanceSteps: true,
+  optionShowStatusBadge: true,
+  displayContributeBanner: false,
+  whitelist: 'example.com\n*.example.com',
+};
+
 function firstrun(details) {
   if (details.reason == 'install' || details.reason == 'update') {
-    brws.tabs.create({ url: 'https://fastforward.team/firstrun' });
+    brws.storage.local.get('options').then((result) => {
+      const merged = Object.assign({}, DEFAULT_OPTIONS, result.options);
+      brws.storage.local.set({ options: merged });
+    });
     ffclipboardClear();
     brws.storage.local.set({ tempDisableCrowd: 'false' });
     brws.storage.local.set({ version: brws.runtime.getManifest().version });
-    brws.runtime.openOptionsPage(); //required for loading default options, to do: implement a better way
+    if (details.reason == 'install') {
+      brws.runtime.openOptionsPage();
+    }
     brws.declarativeNetRequest.updateDynamicRules({
       addRules: constants.beforeNavigateRules,
       removeRuleIds: constants.beforeNavigateRules.map((rule) => rule.id),

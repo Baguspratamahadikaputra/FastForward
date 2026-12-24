@@ -25,11 +25,27 @@ destinationElement.innerHTML = brws.i18n.getMessage(
   )}" class="link link-preview"><code> ${escapeHtml(targetUrl)} </a></code>`
 );
 
+const isSafeHttpUrl = (() => {
+  try {
+    return targetUrl && ['http:', 'https:'].includes(new URL(targetUrl).protocol);
+  } catch {
+    return false;
+  }
+})();
+
 brws.storage.local.get('options', (result) => {
-  if (!result.options || !result.options.navigationDelayToggle) {
+  if (!isSafeHttpUrl) {
     return;
   }
-  const delay = result.options.navigationDelay;
+  if (!result.options || !result.options.navigationDelayToggle) {
+    window.location.href = targetUrl;
+    return;
+  }
+  const delay = Number(result.options.navigationDelay) || 0;
+  if (delay <= 0) {
+    window.location.href = targetUrl;
+    return;
+  }
   let timeLeft = delay;
 
   timerElement.classList.remove('uk-hidden');
