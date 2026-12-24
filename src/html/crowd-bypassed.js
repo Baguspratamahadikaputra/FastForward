@@ -30,7 +30,7 @@ function updateDestinationMessage() {
 tempDisableCrowdButton.addEventListener('click', () => {
   brws.storage.local.get(['options']).then((result) => {
     let opt = result.options;
-    if (!opt.optionCrowdBypass) {
+    if (!opt || !opt.optionCrowdBypass) {
       return;
     }
     opt.optionCrowdBypass = false;
@@ -43,7 +43,7 @@ tempDisableCrowdButton.addEventListener('click', () => {
 });
 
 brws.storage.local.get('options', (result) => {
-  if (!result.options.optionCrowdOpenDelayToggle) {
+  if (!result.options || !result.options.optionCrowdOpenDelayToggle) {
     return;
   }
   const delay = result.options.optionCrowdOpenDelay;

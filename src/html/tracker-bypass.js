@@ -47,7 +47,8 @@ function updateTrackerMessage(url) {
   trackerInfoElement.appendChild(newDiv);
 
   brws.storage.local.get('options').then((result) => {
-    if (!result.options.optionInstantNavigationTrackers) return;
+    if (!result.options || !result.options.optionInstantNavigationTrackers)
+      return;
     window.location.replace(url);
   });
 }
@@ -59,6 +60,7 @@ async function resolveTracker(url) {
     const newUrl = urlObj.searchParams.get('url');
     if (newUrl) updateTrackerMessage(newUrl);
     else showError();
+    return;
   }
 
   url = url.replace(/(^\w+:|^)\/\//, '');

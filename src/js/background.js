@@ -32,7 +32,7 @@ async function getOptions() {
 }
 
 function ffclipboardClear() {
-  brws.storage.local.set({ ff_clipboard: '{}' });
+  brws.storage.local.set({ ffclipboard: {} });
 }
 
 function clearCrowdIgnoredURLs() {
@@ -84,6 +84,9 @@ function reEnableCrowdBypassStartup() {
     if (result.tempDisableCrowd === 'true') {
       brws.storage.local.get(['options']).then((result) => {
         let opt = result.options;
+        if (!opt) {
+          return;
+        }
         opt.optionCrowdBypass = true;
         brws.storage.local.set({ options: opt });
       });
@@ -100,6 +103,9 @@ brws.alarms.onAlarm.addListener((alarm) => {
     ) {
       brws.storage.local.get(['options']).then((result) => {
         let opt = result.options;
+        if (!opt) {
+          return;
+        }
         opt.optionCrowdBypass = true;
         brws.storage.local.set({ options: opt });
         brws.storage.local.set({ tempDisableCrowd: 'false' });
@@ -116,10 +122,35 @@ brws.runtime.onStartup.addListener(() => {
   brws.storage.local.set({ version: brws.runtime.getManifest().version });
 });
 
-brws.runtime.onMessage.addListener((request, _, sendResponse) => {
+// Fields the crowd-contribute/query bridge accepts, matching the documented
+// signature of crowdQuery/crowdContribute in helpers/dom.js.
+const CROWD_FIELDS = {
+  crowdQuery: ['domain', 'path'],
+  crowdContribute: ['domain', 'path', 'target'],
+  followAndContribute: ['domain', 'path', 'target'],
+};
+
+brws.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (!request || typeof request !== 'object') {
+    return false;
+  }
+
+  if (request.type === 'getTabId') {
+    sendResponse(sender.tab ? sender.tab.id : null);
+    return false;
+  }
+
+  const allowedFields = CROWD_FIELDS[request.type];
+  if (!allowedFields || !request.detail || typeof request.detail !== 'object') {
+    return false;
+  }
+
   (async () => {
     let options = await getOptions();
-    if (options.optionCrowdBypass === false) {
+    if (!options || options.optionCrowdBypass === false) {
+      if (request.type === 'crowdQuery') {
+        sendResponse(undefined);
+      }
       return;
     }
     let url;
@@ -130,11 +161,16 @@ brws.runtime.onMessage.addListener((request, _, sendResponse) => {
     let params = new URLSearchParams();
 
     if (request.type !== 'followAndContribute') {
-      for (let key in request.detail) {
-        params.append(key, request.detail[key]);
+      for (let key of allowedFields) {
+        if (Object.prototype.hasOwnProperty.call(request.detail, key)) {
+          params.append(key, request.detail[key]);
+        }
       }
     } else {
-      for (let key in request.detail) {
+      for (let key of allowedFields) {
+        if (!Object.prototype.hasOwnProperty.call(request.detail, key)) {
+          continue;
+        }
         if (key === 'target') {
           let dest = new URL(request.detail[key]);
           if (!fetchDomains.includes(dest.hostname)) {

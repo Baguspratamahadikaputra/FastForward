@@ -26,7 +26,7 @@ destinationElement.innerHTML = brws.i18n.getMessage(
 );
 
 brws.storage.local.get('options', (result) => {
-  if (!result.options.navigationDelayToggle) {
+  if (!result.options || !result.options.navigationDelayToggle) {
     return;
   }
   const delay = result.options.navigationDelay;
